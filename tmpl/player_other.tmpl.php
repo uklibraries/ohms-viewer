@@ -38,8 +38,15 @@ else:
         <video id="my_player" controls
                preload="auto"  class="video-js">
             <source src="<?php echo $linkToMedia ?>" type="video/<?php echo $mediaFormat ?>" />
-            <?php if (!empty($interview->captions)): ?>
-                <?php foreach ($interview->captions as $cap): ?>
+            <?php
+            // Read into a local first: $interview->captions is a magic
+            // property (__get) and the interview classes have no __isset(),
+            // so empty()/isset()/?? on it directly are always "not set" and
+            // no <track> was ever printed (AVIARY-6533).
+            $captions = $interview->captions;
+            ?>
+            <?php if (is_array($captions) && count($captions) > 0): ?>
+                <?php foreach ($captions as $cap): ?>
                     <?php if (!empty($cap['src'])): ?>
                         <track
                             kind="captions"
