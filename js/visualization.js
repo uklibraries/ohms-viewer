@@ -109,7 +109,14 @@ function VisualizationJS() {
         let marker;
         let map;
         let mapTab;
-        $(document).on("click", ".bdg-text, .pop-page-link", function (e) {
+        // opts.fromVisualization: set when Word Cloud / Timeline / Browser
+        // open the popover programmatically (showEntityPopover). The pane
+        // the user clicked in must keep showing that visualization, so the
+        // "open the Map in the other pane" step for geotagged entities is
+        // skipped (AVIARY-6524). A user clicking a badge in the transcript,
+        // and Map marker clicks, still get it.
+        $(document).on("click", ".bdg-text, .pop-page-link", function (e, opts) {
+            const fromVisualization = !!(opts && opts.fromVisualization);
 //        $popoverBtn.on('click', function (e) {
             if (!$(this).hasClass('bdg-text-disabled')) {
                 $popover.hide();
@@ -133,7 +140,7 @@ function VisualizationJS() {
                     }
                 }
                 let geoLocation = $.trim($clicked.data('geolocation'));
-                if (geoLocation) {
+                if (geoLocation && !fromVisualization) {
                     const [lat, lng] = geoLocation.split(",").map(Number);
                     $('a[href="' + mapTab + '"]').trigger("click");
                     // map1/marker1 (or map2/marker2) are created lazily by
@@ -487,10 +494,12 @@ function VisualizationJS() {
     // Timeline/Word Cloud/Browser table/Browser gallery clicks land on the
     // same box via the same code path instead of a separate one. That
     // handler's popover logic doesn't depend on geolocation, so this works
-    // for every NER entity type, geotagged or not.
+    // for every NER entity type, geotagged or not. fromVisualization keeps
+    // that handler from swapping the clicked visualization's pane to the
+    // Map for geotagged entities (AVIARY-6524).
     const showEntityPopover = function (transcriptTab, ref) {
         setTimeout(function () {
-            $(transcriptTab + ' .bdg-text.ref_' + ref).trigger('click');
+            $(transcriptTab + ' .bdg-text.ref_' + ref).trigger('click', [{fromVisualization: true}]);
         }, 300);
     };
     const scrollToTranscript = function (container, transcriptTab, ref) {
