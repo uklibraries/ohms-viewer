@@ -26,25 +26,98 @@ window.getFrozenClearance = function (container) {
     return (window.frozenLeftHeight || 200) + 12;
 };
 
+// --- Default panel layout -------------------------------------------------
+// Tab hrefs are "#<content>-tab-1" (left) and "#<content>-tab-2" (right).
+// By default the same content is never shown in both panels:
+//   index + transcript -> Index (left)  + Transcript (right)
+//   index only         -> About (left)  + Index (right)
+//   transcript only    -> About (left)  + Transcript (right)
+//   neither            -> About (left)  + whatever the right side has
+// A valid ?panel= (see below) puts that content on the right instead.
+// When the right column is hidden (single-column mobile layout) the left
+// panel is the only one on screen, so it keeps showing Index / Transcript.
+const ABOUT_TAB = '#about-tab-1';
+
+const tabExists = function (hash) {
+    return !!hash && $('a[href="' + hash + '"]').length > 0;
+};
+
+// "#index-tab-2" -> "index"
+const tabContent = function (hash) {
+    return (hash || '').replace(/^#/, '').replace(/-tab-[12]$/, '');
+};
+
+const isRightSideVisible = function () {
+    return $('.right-side').is(':visible');
+};
+
+const activeRightTab = function () {
+    return $('#custom-tabs-right li.ui-tabs-selected > a').first().attr('href') || '';
+};
+
+window.getDefaultTabs = function () {
+    const hasIndex = (typeof ohmsHasIndex === 'undefined' || ohmsHasIndex) && tabExists('#index-tab-1');
+    const hasTranscript = (typeof ohmsHasTranscript === 'undefined' || ohmsHasTranscript) && tabExists('#transcript-tab-1');
+    let left = ABOUT_TAB;
+    let right = '';
+
+    // ?panel= picks the main content when it names one this interview has:
+    // 1 / index -> Index, 0 / transcript -> Transcript. Anything else is
+    // ignored and the defaults below apply.
+    const panel = (new URLSearchParams(window.location.search).get('panel') || '').toLowerCase();
+    let preferred = '';
+    if ((panel === '1' || panel === 'index') && hasIndex) {
+        preferred = 'index';
+    } else if ((panel === '0' || panel === 'transcript') && hasTranscript) {
+        preferred = 'transcript';
+    }
+
+    if (preferred) {
+        right = '#' + preferred + '-tab-2';
+        const other = preferred === 'index' ? 'transcript' : 'index';
+        if (preferred === 'index' ? hasTranscript : hasIndex) {
+            left = '#' + other + '-tab-1';
+        }
+    } else if (hasIndex && hasTranscript) {
+        left = '#index-tab-1';
+        right = '#transcript-tab-2';
+    } else if (hasIndex) {
+        right = '#index-tab-2';
+    } else if (hasTranscript) {
+        right = '#transcript-tab-2';
+    }
+
+    if (!isRightSideVisible()) {
+        // Single-column layout: the left panel is the only one on screen.
+        left = preferred ? '#' + preferred + '-tab-1'
+                : (hasIndex ? '#index-tab-1' : (hasTranscript ? '#transcript-tab-1' : ABOUT_TAB));
+    }
+    return {left: left, right: tabExists(right) ? right : ''};
+};
+
 function Viewer() {
 
     this.initialize = function () {
         const leftTab = localStorage.getItem("leftTab");
         const rightTab = localStorage.getItem("rightTab");
+        localStorage.removeItem("leftTab");
+        localStorage.removeItem("rightTab");
 
         setTimeout(function () {
-            if (leftTab !== null && leftTab !== "") {
-                $('a[href="' + leftTab + '"]').trigger("click");
-                localStorage.removeItem("leftTab");
-            } else if ($('a[href="#index-tab-1"]').length > 0 && $('a[href="#transcript-tab-1"]').length > 0) {
-                $('a[href="#index-tab-1"]').trigger("click");
+            // A tab state saved before a reload (e.g. the translate toggle)
+            // wins over the defaults, unless it would put the same content in
+            // both panels or names a tab this interview doesn't have.
+            const defaults = getDefaultTabs();
+            let left = tabExists(leftTab) ? leftTab : defaults.left;
+            let right = tabExists(rightTab) ? rightTab : defaults.right;
+            if (left !== ABOUT_TAB && tabContent(left) === tabContent(right)) {
+                left = defaults.left;
+                right = defaults.right;
             }
 
-            if (rightTab !== null && rightTab !== "") {
-                $('a[href="' + rightTab + '"]').trigger("click");
-                localStorage.removeItem("rightTab");
-            } else if ($('a[href="#transcript-tab-2"]').length > 0) {
-                $('a[href="#transcript-tab-2"]').trigger("click");
+            $('a[href="' + left + '"]').trigger("click");
+            if (right) {
+                $('a[href="' + right + '"]').trigger("click");
             }
         }, 500);
 
@@ -167,7 +240,7 @@ function Viewer() {
             const $leftNav = $('#custom-tabs-left > ul');
             $leftContent.children().addClass('ui-tabs-hide');
 
-            const activateLeftTab = function (hash) {
+            const activateLeftTab = function (hash, skipDuplicateCheck) {
                 const $panel = hash ? $leftContent.children(hash) : $();
                 if (!$panel.length) {
                     return;
@@ -177,6 +250,25 @@ function Viewer() {
                 $leftNav.find('li').removeClass('ui-tabs-selected ui-state-active');
                 $leftNav.find('a[href="' + hash + '"]').first().closest('li')
                         .addClass('ui-tabs-selected ui-state-active');
+                currentLeftTab = hash;
+
+                // Don't leave the same content open on the right: move the
+                // right panel to another tab (the other of Index/Transcript
+                // first, then any other right-side tab).
+                const right = activeRightTab();
+                if (!skipDuplicateCheck && hash !== ABOUT_TAB && right && isRightSideVisible()
+                        && tabContent(right) === tabContent(hash)) {
+                    const content = tabContent(hash);
+                    let alternative = content === 'index' ? '#transcript-tab-2' : '#index-tab-2';
+                    if (!tabExists(alternative)) {
+                        alternative = $('#custom-tabs-right a.tab-right-tab').filter(function () {
+                            return tabContent($(this).attr('href')) !== content;
+                        }).first().attr('href');
+                    }
+                    if (tabExists(alternative)) {
+                        $('a[href="' + alternative + '"]').trigger('click');
+                    }
+                }
                 // The panel was display:none until now, so anything that measured
                 // its own size on init (Leaflet map, ECharts word cloud, Masonry
                 // grid) needs a nudge once it's actually visible.
@@ -191,15 +283,9 @@ function Viewer() {
                 activateLeftTab($(this).attr('href'));
             });
 
-            // Initial selection mirrors the previous jQuery UI behaviour:
-            // Index first, then Transcript, then About.
-            let initialHash = '#about-tab-1';
-            if ($leftContent.children('#index-tab-1').length) {
-                initialHash = '#index-tab-1';
-            } else if ($leftContent.children('#transcript-tab-1').length) {
-                initialHash = '#transcript-tab-1';
-            }
-            activateLeftTab(initialHash);
+            // Initial selection: see getDefaultTabs (About on the left when
+            // the interview has only an Index or only a Transcript).
+            activateLeftTab(getDefaultTabs().left);
         }
 
         const dataLayers = document.querySelector('.right-side-inner .data-layers');
@@ -246,12 +332,27 @@ function Viewer() {
 
         });
         $('.tab-right-tab').click(function () {
-            currentRightTab = $(this).attr('href');
+            const href = $(this).attr('href');
+            currentRightTab = href;
 
+            // Same content already open on the left: switch the left panel
+            // to the other of Index/Transcript, or to About.
+            // (This handler runs before jQuery UI switches the right panel,
+            // so the left-side duplicate check is skipped here.)
+            const content = tabContent(href);
+            if (window.activateLeftTab && isRightSideVisible()
+                    && currentLeftTab !== ABOUT_TAB
+                    && tabContent(currentLeftTab) === content) {
+                const other = content === 'index' ? '#transcript-tab-1' : '#index-tab-1';
+                window.activateLeftTab(tabExists(other) ? other : ABOUT_TAB, true);
+            }
         });
         $('.refreshPage').click(function () {
-            $('a[href="#about-tab-1"]').trigger("click");
-            $('a[href="#index-tab-2"]').trigger("click");
+            const defaults = getDefaultTabs();
+            $('a[href="' + defaults.left + '"]').trigger("click");
+            if (defaults.right) {
+                $('a[href="' + defaults.right + '"]').trigger("click");
+            }
         });
         if (typeof OhmsBasemap !== 'undefined') {
             OhmsBasemap.bindGpsLinks();

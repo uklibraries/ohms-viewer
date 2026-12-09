@@ -78,6 +78,27 @@ $js = ['jquery.min.js', 'jquery-ui.min.js', 'jquery.multiselect.min.js', 'tipped
 // map: the Map visualization tab, or a GPS link in the index.
 $needsMapLibraries = count($interview->mapData) > 0
         || strpos((string) $interview->index, 'ohms-gps-link') !== false;
+
+// Which real content the interview has, used to pick the default panel
+// layout (see getDefaultTabs in js/custom.js). Same test as the tab markup
+// below, except that a "No transcript" placeholder (see search.tmpl.php)
+// doesn't count as a transcript.
+$hasIndexContent = !empty((string) $interview->index);
+$hasTranscriptContent = !empty((string) $interview->transcript)
+        && !preg_match('/^\s*No transcript/i', html_entity_decode(strip_tags((string) $interview->transcript)));
+if ($hasIndexContent && $hasTranscriptContent) {
+    $defaultLeftTab = '#index-tab-1';
+    $defaultRightTab = '#transcript-tab-2';
+} elseif ($hasIndexContent) {
+    $defaultLeftTab = '#about-tab-1';
+    $defaultRightTab = '#index-tab-2';
+} elseif ($hasTranscriptContent) {
+    $defaultLeftTab = '#about-tab-1';
+    $defaultRightTab = '#transcript-tab-2';
+} else {
+    $defaultLeftTab = '#about-tab-1';
+    $defaultRightTab = '';
+}
 ?>
 
 <!DOCTYPE html>
@@ -149,8 +170,12 @@ $needsMapLibraries = count($interview->mapData) > 0
             </div>
         <?php endif; ?>
         <script>
-            var currentLeftTab = '#about-tab-1';
-            var currentRightTab = '#index-tab-2';
+            var ohmsHasIndex = <?php echo $hasIndexContent ? 'true' : 'false'; ?>;
+            var ohmsHasTranscript = <?php echo $hasTranscriptContent ? 'true' : 'false'; ?>;
+            // Kept in sync with the actual selection by js/custom.js; these
+            // are just the server-side defaults.
+            var currentLeftTab = '<?php echo $defaultLeftTab; ?>';
+            var currentRightTab = '<?php echo $defaultRightTab; ?>';
             var exhibitMode = <?php echo $exhibitMode; ?>;
 
             var endAt = null;
