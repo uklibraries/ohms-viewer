@@ -639,10 +639,24 @@ function IndexJS() {
             }, 250);
         });
     }
+    // Index segment "View transcript" icon: open the Transcript in the other
+    // pane at this segment's marker. Delegated, and also handles Enter/Space
+    // since the icon is a <span role="button">.
     const switchIndexToTranscript = function () {
-        $('.mapIndexTranscript').click(function () {
-            let type = $(this).data('type');
-            let id = $(this).data('id');
+        // Index-only interview: there is no transcript to go to, so don't
+        // show an icon that can't do anything.
+        if (!$('a[href="#transcript-tab-1"], a[href="#transcript-tab-2"]').length) {
+            $('.mapIndexTranscript').remove();
+            return;
+        }
+        $(document).on('click keydown', '.mapIndexTranscript', function (e) {
+            if (e.type === 'keydown') {
+                if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') {
+                    return;
+                }
+                e.preventDefault();
+            }
+            let id = parseInt($(this).data('id'), 10);
             let container;
             let transcriptTab;
             if ($(this).closest('.right-side').length) {
@@ -660,10 +674,38 @@ function IndexJS() {
             $('a[href="' + transcriptTab + '"]').trigger("click");
             $('html, body').animate({scrollTop: 0}, 100);
             setTimeout(function () {
-                scrollTo = $(transcriptTab + ">.transcript-panel>.info_trans_" + id);
+                // The marker sits inside .transcript-content-holder on the
+                // right (and directly in .transcript-panel on the left), so
+                // look for it anywhere in the tab. A segment with no marker
+                // of its own (e.g. it falls outside the transcript's sync
+                // points) goes to the nearest earlier one.
+                const $markers = $(transcriptTab + ' .transcript-info');
+                let $target = $markers.filter('.info_trans_' + id).first();
+                if (!$target.length) {
+                    let best = null;
+                    $markers.each(function () {
+                        const t = parseInt($(this).data('marker-id'), 10);
+                        if (!isNaN(t) && t <= id && (best === null || t > best.t)) {
+                            best = {t: t, el: this};
+                        }
+                    });
+                    $target = best ? $(best.el) : $markers.first();
+                }
+                if (!$target.length) {
+                    return;
+                }
+                const clearance = window.getFrozenClearance ? window.getFrozenClearance(container) : 200;
                 container.animate({
-                    scrollTop: scrollTo.offset().top - container.offset().top + container.scrollTop() - window.getFrozenClearance(container)
+                    scrollTop: $target.offset().top - container.offset().top + container.scrollTop() - clearance
                 });
+
+                // Briefly highlight the transcript line the marker starts.
+                const $line = $target.nextAll('.transcript-line').first();
+                $(transcriptTab + ' .crossover-highlight').removeClass('crossover-highlight');
+                $line.addClass('crossover-highlight');
+                setTimeout(function () {
+                    $line.removeClass('crossover-highlight');
+                }, 3000);
             }, 250);
         });
     };

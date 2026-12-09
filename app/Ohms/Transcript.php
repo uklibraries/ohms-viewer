@@ -191,7 +191,7 @@ class Transcript {
 <div class="point">
   <p style="margin-bottom:1.2em;">
    <a class="indexJumpLink" href="#" data-timestamp="{$point->time}">Play segment</a>
-   <div class="options"><span title="View transcript" id="info_index_{$time}" data-index-time="{$time}" data-id="{$time}" data-type="index-to-transcript" class="mapIndexTranscript alpha-circle index-circle"></span>
+   <div class="options"><span title="View transcript" role="button" tabindex="0" aria-label="Go to this point in the transcript" id="info_index_{$time}" data-index-time="{$time}" data-id="{$time}" data-type="index-to-transcript" class="mapIndexTranscript alpha-circle index-circle"></span>
    <a title="Share Segment" class="indexSegmentLink" href="javascript:void(0);" data-timestamp="{$point->time}"><span class="segm-circle segment-circle"></span></a></div>
    <br clear="both" />
   </p>

@@ -496,6 +496,17 @@ div.video iframe {
   font-size: 14px;
   margin-left: 0 !important;
 }
+/* Index -> Transcript crossover: briefly mark where the segment starts. */
+.main-box .transcript-line.crossover-highlight,
+.main-box .transcript-line.crossover-highlight p {
+  background-color: #fff3b0;
+  transition: background-color 0.3s ease;
+}
+/* Keyboard focus on the Index segment's "View transcript" icon. */
+.mapIndexTranscript:focus-visible {
+  outline: 2px solid #1a5fb4;
+  outline-offset: 2px;
+}
 .main-box #transcript-panel .jumpLink, 
 .main-box #transcript-panel-alt .jumpLink {
   position: relative;
